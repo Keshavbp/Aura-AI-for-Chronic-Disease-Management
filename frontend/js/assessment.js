@@ -99,7 +99,7 @@ form.addEventListener('submit', async (e) => {
 
     } catch (error) {
         console.error('Error:', error);
-        alert('Error analyzing health data. Please make sure the API server is running on http://localhost:8000');
+        showNotification('Unable to connect to the Aura server. Please check your internet connection or try again later.', 'error');
     } finally {
         // Re-enable submit button
         submitBtn.disabled = false;
@@ -229,9 +229,69 @@ function connectWebSocket() {
         }, 10);
     };
 
+    ws.onerror = function() {
+        console.error("Wearable WebSocket connection error");
+        const vitalsText = document.getElementById('vitalsText');
+        if (vitalsText) {
+            vitalsText.textContent = "Sensor Offline";
+            vitalsText.style.color = "#ff6b6b";
+        }
+    };
+
     ws.onclose = function() {
         console.log("Wearable WebSocket connection closed.");
     };
+}
+
+// Show Notification / Error Banner
+function showNotification(message, type = 'error') {
+    const notification = document.createElement('div');
+    notification.className = `notification notification-${type}`;
+    const bgColor = type === 'error' ? 'rgba(250, 112, 154, 0.95)' : 'rgba(67, 233, 123, 0.95)';
+    const borderColor = type === 'error' ? '#fa709a' : '#43e97b';
+    
+    notification.style.cssText = `
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: ${bgColor};
+        border: 1px solid ${borderColor};
+        color: #fff;
+        padding: 1rem 2rem;
+        border-radius: 12px;
+        z-index: 10000;
+        animation: slideDown 0.3s ease;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+        font-weight: bold;
+    `;
+    notification.textContent = message;
+
+    document.body.appendChild(notification);
+
+    // Add CSS animation if it doesn't exist
+    if (!document.getElementById('notification-styles')) {
+        const style = document.createElement('style');
+        style.id = 'notification-styles';
+        style.textContent = `
+            @keyframes slideDown {
+                from { transform: translate(-50%, -100px); opacity: 0; }
+                to { transform: translate(-50%, 0); opacity: 1; }
+            }
+            @keyframes fadeOutUp {
+                from { transform: translate(-50%, 0); opacity: 1; }
+                to { transform: translate(-50%, -100px); opacity: 0; }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // Remove after 5 seconds
+    setTimeout(() => {
+        notification.style.animation = 'fadeOutUp 0.3s ease';
+        setTimeout(() => notification.remove(), 300);
+    }, 5000);
 }
 
 // Close results panel
