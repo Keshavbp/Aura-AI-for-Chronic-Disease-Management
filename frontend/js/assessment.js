@@ -146,6 +146,9 @@ function displayResults(predictData, vitalsData, fusionData, patientData) {
 
     // Generate recommendations
     generateRecommendations(predictData, patientData);
+    
+    // Connect WebSocket for live continuous vitals
+    connectWebSocket();
 }
 
 // Generate personalized recommendations
@@ -202,29 +205,42 @@ function generateRecommendations(predictData, patientData) {
     recommendationsList.innerHTML = recommendations.map(rec => `<li>${rec}</li>`).join('');
 }
 
-// Refresh vitals data
-async function refreshVitals() {
-    try {
-        const vitalsResponse = await fetch(`${API_BASE_URL}/wearable/stream?patient_id=${patientId}`);
-        const vitalsData = await vitalsResponse.json();
+// WebSocket connection for live vitals
+let ws = null;
 
-        document.getElementById('vitalsText').textContent = vitalsData.bpm + ' BPM';
+function connectWebSocket() {
+    if (ws) {
+        ws.close();
+    }
+    
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsHost = window.location.host || 'localhost:8000';
+    ws = new WebSocket(`${wsProtocol}//${wsHost}/ws/wearable/${patientId}`);
+    
+    ws.onmessage = function(event) {
+        const vitalsData = JSON.parse(event.data);
+        const vitalsText = document.getElementById('vitalsText');
+        vitalsText.textContent = vitalsData.bpm + ' BPM';
 
         // Add a visual pulse effect
-        const vitalsText = document.getElementById('vitalsText');
         vitalsText.style.animation = 'none';
         setTimeout(() => {
             vitalsText.style.animation = 'pulse-scale 1.5s ease-in-out infinite';
         }, 10);
+    };
 
-    } catch (error) {
-        console.error('Error refreshing vitals:', error);
-    }
+    ws.onclose = function() {
+        console.log("Wearable WebSocket connection closed.");
+    };
 }
 
 // Close results panel
 function closeResults() {
     resultsPanel.classList.remove('show');
+    if (ws) {
+        ws.close();
+        ws = null;
+    }
 }
 
 // Reset form
@@ -239,10 +255,3 @@ function resetForm() {
     // Scroll to top
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-
-// Auto-refresh vitals every 5 seconds when results are shown
-setInterval(() => {
-    if (resultsPanel.classList.contains('show')) {
-        refreshVitals();
-    }
-}, 5000);

@@ -43,8 +43,9 @@ document.addEventListener('DOMContentLoaded', () => {
 // Load Dashboard Data
 async function loadDashboardData() {
     try {
-        // Fetch Real Patients from Database
         const token = localStorage.getItem('aura_token');
+        
+        // Fetch Real Patients from Database
         const patientsRes = await fetch(`${API_BASE_URL}/admin/patients`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
@@ -52,6 +53,24 @@ async function loadDashboardData() {
         if (patientsRes.ok) {
             const patients = await patientsRes.json();
             renderPatientsTable(patients);
+        }
+
+        // Fetch Analytics
+        const analyticsRes = await fetch(`${API_BASE_URL}/admin/analytics`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (analyticsRes.ok) {
+            const analytics = await analyticsRes.json();
+            document.getElementById('totalAssessments').textContent = analytics.total_assessments.toLocaleString();
+            
+            const highRiskCount = analytics.risk_distribution['High Risk'] || 0;
+            const lowRiskCount = analytics.risk_distribution['Stable'] || 0;
+            
+            document.getElementById('highRiskPatients').textContent = highRiskCount;
+            document.getElementById('lowRiskPatients').textContent = lowRiskCount;
+            document.getElementById('avgRiskScore').textContent = analytics.avg_risk_score.toFixed(2);
+            
             showNotification('Live database connected successfully', 'success');
         }
 
@@ -101,44 +120,21 @@ function renderPatientsTable(patients) {
 }
 
 // Refresh Dashboard
-function refreshDashboard() {
+function refreshDashboard(event) {
     // Show loading state
     const refreshBtn = event.target.closest('button');
+    if (!refreshBtn) return;
+    
     const originalContent = refreshBtn.innerHTML;
     refreshBtn.innerHTML = '<span>🔄 Refreshing...</span>';
     refreshBtn.disabled = true;
 
-    // Simulate data refresh
-    setTimeout(() => {
-        // Update stats with random variations
-        updateStats();
-
+    // Fetch real data
+    loadDashboardData().then(() => {
         refreshBtn.innerHTML = originalContent;
         refreshBtn.disabled = false;
         showNotification('Dashboard refreshed successfully', 'success');
-    }, 1500);
-}
-
-// Update Statistics
-function updateStats() {
-    // Simulate stats update with small random changes
-    const totalAssessments = document.getElementById('totalAssessments');
-    const highRiskPatients = document.getElementById('highRiskPatients');
-    const lowRiskPatients = document.getElementById('lowRiskPatients');
-    const avgRiskScore = document.getElementById('avgRiskScore');
-
-    // Update with new random values
-    const currentTotal = parseInt(totalAssessments.textContent.replace(',', ''));
-    totalAssessments.textContent = (currentTotal + Math.floor(Math.random() * 10)).toLocaleString();
-
-    const currentHigh = parseInt(highRiskPatients.textContent);
-    highRiskPatients.textContent = currentHigh + Math.floor(Math.random() * 5);
-
-    const currentLow = parseInt(lowRiskPatients.textContent);
-    lowRiskPatients.textContent = currentLow + Math.floor(Math.random() * 10);
-
-    const currentAvg = parseFloat(avgRiskScore.textContent);
-    avgRiskScore.textContent = (currentAvg + (Math.random() * 0.1 - 0.05)).toFixed(2);
+    });
 }
 
 // Show Notification

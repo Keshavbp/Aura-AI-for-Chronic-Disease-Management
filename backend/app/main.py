@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -9,6 +9,7 @@ import random
 import time
 import os
 import contextlib
+import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from .schemas import PatientData, UserRead, UserCreate, UserUpdate
@@ -112,7 +113,7 @@ async def predict_risk(
     prediction = preds[0][0]
     probability = preds[1][0][1]
     
-    status_label = "High Risk" if prediction[0] == 1 else "Stable"
+    status_label = "High Risk" if int(prediction) == 1 else "Stable"
     risk_score = round(float(probability), 2)
     
     # Optionally save to DB if logged in
@@ -147,6 +148,41 @@ def get_live_data(patient_id: str):
     
     return current_heart_rate
 
+class ConnectionManager:
+    def __init__(self):
+        self.active_connections: list[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket):
+        await websocket.accept()
+        self.active_connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket):
+        if websocket in self.active_connections:
+            self.active_connections.remove(websocket)
+
+manager = ConnectionManager()
+
+@app.websocket("/ws/wearable/{patient_id}")
+async def websocket_endpoint(websocket: WebSocket, patient_id: str):
+    await manager.connect(websocket)
+    try:
+        while True:
+            if "risk" in patient_id.lower():
+                new_bpm = random.randint(100, 140)
+            else:
+                new_bpm = random.randint(65, 85)
+                
+            current_heart_rate["bpm"] = new_bpm
+            current_heart_rate["timestamp"] = time.time()
+            
+            await websocket.send_json({
+                "bpm": new_bpm,
+                "timestamp": current_heart_rate["timestamp"]
+            })
+            await asyncio.sleep(2) # Push updates every 2 seconds
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+
 @app.post("/aura/analyze")
 def full_fusion_analysis(data: PatientData):
     input_data = pd.DataFrame([data.model_dump()]).astype(np.float32).values
@@ -175,7 +211,7 @@ def full_fusion_analysis(data: PatientData):
         "live_vitals": f"{live_bpm} BPM"
     }
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 # Secure admin endpoint example
 @app.get("/admin/data")
@@ -187,3 +223,33 @@ async def get_admin_patients(user: User = Depends(current_active_user), session:
     result = await session.execute(select(PatientAssessment).order_by(PatientAssessment.id.desc()).limit(50))
     assessments = result.scalars().all()
     return assessments
+
+@app.get("/admin/analytics")
+async def get_admin_analytics(
+    user: User = Depends(current_active_user), 
+    session: AsyncSession = Depends(get_async_session)
+):
+    total_result = await session.execute(select(func.count(PatientAssessment.id)))
+    total_assessments = total_result.scalar() or 0
+    
+    risk_result = await session.execute(
+        select(PatientAssessment.status, func.count(PatientAssessment.id))
+        .group_by(PatientAssessment.status)
+    )
+    risk_distribution = {row[0]: row[1] for row in risk_result.all()}
+    
+    bmi_result = await session.execute(
+        select(PatientAssessment.status, func.avg(PatientAssessment.BMI))
+        .group_by(PatientAssessment.status)
+    )
+    avg_bmi_by_risk = {row[0]: round(row[1], 1) for row in bmi_result.all() if row[1]}
+    
+    avg_score_result = await session.execute(select(func.avg(PatientAssessment.risk_score)))
+    avg_score = round(avg_score_result.scalar() or 0.0, 2)
+    
+    return {
+        "total_assessments": total_assessments,
+        "risk_distribution": risk_distribution,
+        "avg_bmi_by_risk": avg_bmi_by_risk,
+        "avg_risk_score": avg_score
+    }

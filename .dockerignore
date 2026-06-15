@@ -1,0 +1,16 @@
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+.venv/
+.git
+.gitignore
+.pytest_cache/
+tests/
+TODO.md
+implementation_plan.md
+walkthrough.md
