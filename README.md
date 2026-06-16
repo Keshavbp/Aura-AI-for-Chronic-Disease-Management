@@ -4,6 +4,8 @@ Aura is an AI-powered health-tech solution designed to solve the "Reactive Care"
 
 This platform features a beautiful, stunning, modern dark-themed UI with gradient aesthetics, real-time health monitoring simulations, and a comprehensive admin dashboard.
 
+**🌐 Live Demo:** [https://aura-ai-for-chronic-disease-management.onrender.com](https://aura-ai-for-chronic-disease-management.onrender.com)
+
 ## 🌟 Features
 
 ### Patient-Facing Features
